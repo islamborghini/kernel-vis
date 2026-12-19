@@ -1,0 +1,6 @@
+.kernelvis/
+__pycache__/
+.DS_Store
+/candidate_*
+/baseline_*
+/result.json
