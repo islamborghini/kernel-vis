@@ -368,7 +368,7 @@ function renderExperiments() {
     }).join('');
     const hasDemo = items.some(item => item.report?.demo);
     $('experiment-footer').innerHTML = draft() ? 'Draft edits are unmeasured. Restore the source or benchmark the draft to see timings.' :
-        hasDemo ? '<strong>Demo</strong> timings are illustrative. Run a local benchmark to record measured results.' :
+        hasDemo ? '<strong>Demo</strong> results are illustrative. Run a local benchmark to record measured results.' :
         items.some(item => item.report) ? 'Runtime bars are scaled within each matching device, input, and data type.' :
             'Run a local benchmark or import a report to add timing and correctness.';
 }
