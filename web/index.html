@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#141719">
+  <title>KernelVis — CUDA Workbench</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./graph.css">
+</head>
+<body>
+  <header class="app-header">
+    <a class="brand" href="./" aria-label="KernelVis workspace">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+        <path d="M16 3.75 27 10.1v11.8L16 28.25 5 21.9V10.1L16 3.75Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+        <path d="m5.65 10.45 10.35 6 10.35-6M16 16.45V27.7m-5.5-20.8 11 6.35v5.6l-5.5 3.17" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Kernel<span class="brand-end">Vis</span></span>
+    </a>
+    <span class="header-divider"></span>
+    <span class="app-label">CUDA workbench</span>
+    <div class="toolbar header-actions">
+      <button id="import-report" class="button" type="button"><span data-icon="import"></span><span>Import report</span></button>
+      <button id="benchmark" class="button primary" type="button"><span data-icon="play"></span><span>Benchmark</span></button>
+    </div>
+  </header>
+
+  <div class="app-layout">
+    <aside class="sidebar" aria-label="Workspace">
+      <div class="sidebar-group">
+        <div class="sidebar-heading"><h2>Workspace</h2><button id="open-source" class="icon-button" type="button" aria-label="Add CUDA source" title="Add CUDA source"><span data-icon="plus"></span></button></div>
+        <nav id="projects" class="sidebar-list" aria-label="Kernel projects"></nav>
+      </div>
+      <div class="sidebar-group snapshots-sidebar">
+        <div class="sidebar-heading"><h2>Snapshots</h2></div>
+        <div id="revisions" class="sidebar-list lineage"></div>
+      </div>
+      <div class="workspace-state" id="workspace-state"><span class="state-dot"></span><span id="storage-state" role="status">Local workspace</span><button id="export-workspace" type="button" class="icon-button" hidden title="Download workspace backup" aria-label="Download workspace backup"><span data-icon="download"></span></button></div>
+    </aside>
+
+    <main class="workbench" id="workbench" aria-busy="true">
+      <div class="workbench-heading">
+        <div>
+          <div class="heading-kicker"><span data-icon="chip"></span><span>CUDA / Kernels</span></div>
+          <h1 id="project-title">Loading workspace</h1>
+        </div>
+        <div id="launch-info" class="launch-info"></div>
+      </div>
+
+      <div class="panes">
+        <section class="panel source-panel" aria-labelledby="source-title">
+          <div class="panel-heading">
+            <h2 id="source-title"><span class="section-icon" data-icon="code"></span>Source</h2>
+            <div class="toolbar panel-actions">
+              <button id="export-source" class="icon-button" type="button" aria-label="Download CUDA source" title="Download CUDA source"><span data-icon="download"></span></button>
+              <button id="save-snapshot" class="button compact" type="button"><span data-icon="branch"></span><span>Save snapshot</span></button>
+            </div>
+          </div>
+          <div class="source-tabs">
+            <button id="source-tab" class="source-tab" type="button" aria-pressed="true"><span data-icon="file"></span><span id="filename"></span><span id="dirty-indicator" class="dirty-dot" hidden title="Source differs from snapshot"></span></button>
+            <button id="diff-tab" class="source-tab diff-tab" type="button" aria-pressed="false"><span data-icon="diff"></span><span>Baseline diff</span></button>
+            <button id="restore-source" class="icon-button restore-button" type="button" hidden aria-label="Restore snapshot source" title="Restore snapshot source"><span data-icon="revert"></span></button>
+          </div>
+          <div id="editor" class="editor">
+            <div class="editor-gutter" aria-hidden="true"><div id="gutter-lines"></div></div>
+            <div class="editor-code">
+              <div id="code-layer" class="code-layer" aria-hidden="true"></div>
+              <label class="visually-hidden" for="source-input">CUDA source</label>
+              <span id="editor-help" class="visually-hidden">Tab indents. Press Escape then Tab to leave the editor.</span>
+              <textarea id="source-input" aria-describedby="editor-help" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+            </div>
+          </div>
+          <div id="diff-view" class="diff-view" hidden></div>
+          <div class="editor-status"><span id="editor-position">Ln 1, Col 1</span><span id="editor-state">CUDA C++</span></div>
+        </section>
+
+        <section class="panel graph-panel" aria-labelledby="graph-title">
+          <div class="panel-heading">
+            <h2 id="graph-title"><span class="section-icon" data-icon="flow"></span>Execution graph</h2>
+            <span class="badge static-badge" title="Stages inferred from the CUDA source"><span class="state-dot"></span>Static analysis</span>
+          </div>
+          <div class="graph-mount" id="graph-mount"></div>
+        </section>
+      </div>
+
+      <section class="panel experiments" aria-labelledby="experiments-title">
+        <div class="panel-heading">
+          <h2 id="experiments-title"><span class="section-icon" data-icon="flask"></span>Experiments<span id="experiment-count" class="count-badge"></span></h2>
+          <div class="toolbar experiment-info"><span id="experiment-context"></span><span id="baseline-context" class="badge"></span></div>
+        </div>
+        <div class="experiments-scroll">
+          <table>
+            <thead><tr><th scope="col">Snapshot</th><th scope="col">Correctness</th><th scope="col">Median runtime</th><th scope="col" title="Median absolute deviation">MAD</th><th scope="col">vs. baseline</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody id="experiments-body"></tbody>
+          </table>
+        </div>
+        <div id="experiment-footer" class="experiments-footer"></div>
+      </section>
+    </main>
+  </div>
+
+  <input id="source-file" type="file" accept=".cu,.cuh,.cpp,.txt,text/plain" hidden>
+  <input id="report-file" type="file" accept=".json,application/json" hidden>
+  <dialog id="dialog" class="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading"><h2 id="dialog-title"></h2><button id="close-dialog" class="icon-button" type="button" aria-label="Close"><span data-icon="close"></span></button></div>
+    <div id="dialog-notice" class="dialog-notice" role="status" hidden></div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
