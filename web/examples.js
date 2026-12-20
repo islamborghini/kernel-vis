@@ -10,12 +10,12 @@ const builtIns = [
     },
     {
         id: 'reduction', name: 'Block reduction', icon: 'reduce',
-        launch: { input: [1048576], grid: [4096, 1, 1], block: [256, 1, 1], dtype: 'float32' },
+        launch: { input: [1048576], grid: [4096, 1, 1], block: [256, 1, 1], parameters: { n: 1048576 }, dtype: 'float32' },
         revisions: [['reduction-source', 'Shared tree', 'block_reduce.cu', '', null, 'Block-local tree reduction.']],
     },
     {
         id: 'softmax', name: 'Row softmax', icon: 'wave',
-        launch: { input: [1024, 1024], grid: [1024, 1, 1], block: [256, 1, 1], dtype: 'float32' },
+        launch: { input: [1024, 1024], grid: [1024, 1, 1], block: [256, 1, 1], parameters: { width: 1024 }, dtype: 'float32' },
         revisions: [['softmax-source', 'Shared reductions', 'row_softmax.cu', '', null, 'Row-wise max, sum, and normalization.']],
     },
 ];

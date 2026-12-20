@@ -12,7 +12,7 @@ python3 kernelvis.py serve
 
 Open a bundled example or add a CUDA source file with the **+** icon next to **Workspace**. Select a stage in the execution graph to jump to its source lines. Save an edit with **Save snapshot**, then use the snapshot history and **Baseline diff** to compare revisions. The workbench stores drafts and snapshots in the current browser. Download source files to keep them in your Git workflow.
 
-The workbench runs without CUDA. The graph displays up to 256 stages from the first `__global__` kernel in source order and models supported expressions for the first warp and first loop pass. The editor opens sources up to 500,000 UTF-16 code units and analyzes sources up to 250,000. The bundled sample timings are marked as demo data.
+The workbench runs without CUDA. The graph displays up to 256 stages from the first `__global__` kernel in source order. It groups stages inside loops and shows how each thread advances through the iterations, with pass counts and reduction rounds where the source and configured launch make them resolvable. Select a stage to see the exact operand, its inferred memory pattern, and potential hotspots. Memory patterns model the first warp and first loop pass. Select **Focus graph** for more room to inspect long kernels. The editor opens sources up to 500,000 UTF-16 code units and analyzes sources up to 250,000. The bundled sample timings are marked as demo data.
 
 ## Run a benchmark
 

@@ -1,6 +1,6 @@
 import { loadExamples } from './examples.js';
 import { analyzeCuda } from './analysis.js';
-import { renderGraph } from './graph.js';
+import { renderGraph, stageAtPosition } from './graph.js';
 import { comparable, comparisonBaselines, diffLines, maxSourceLength, runtimeStats, validReport } from './workspace.js';
 
 const icons = {
@@ -23,6 +23,8 @@ const icons = {
     check: '<path d="m4 13 5 5L20 7"/>',
     close: '<path d="m6 6 12 12M18 6 6 18"/>',
     point: '<circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+    expand: '<path d="M14 4h6v6m0-6-6 6M10 20H4v-6m0 6 6-6"/>',
+    collapse: '<path d="M20 4l-6 6m0-6v6h6M4 20l6-6m0 6v-6H4"/>',
     edit: '<path d="m14 6 4 4M4 20l4-1L20 7l-4-4L4 15z"/>',
     copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
 };
@@ -42,11 +44,13 @@ let state;
 let analysis;
 let selectedStageId;
 let highlighted;
+let operandLines = [];
 let codeStarts = [];
 let analysisTimer;
 let noticeTimer;
 let online = false;
 let tab = 'source';
+let graphFocused = false;
 let storageStatus = 'local';
 let storedWorkspace = null;
 let waitingForStorage = false;
@@ -204,6 +208,7 @@ function renderCode() {
     $('gutter-lines').innerHTML = lines.map((_, index) => `<div>${index + 1}</div>`).join('');
     codeStarts = [0, ...Array.from(edit.value.matchAll(/\n/g), newline => newline.index + 1)];
     highlighted = null;
+    operandLines = [];
     updatePosition(false);
     syncScroll();
 }
@@ -234,11 +239,55 @@ function updatePosition(selectGraph = true) {
     $('editor-position').textContent = `Ln ${line}, Col ${column}`;
     paintLines(line);
     if (!selectGraph || analysisTimer) return;
-    const matches = analysis?.stages.filter(stage => line >= stage.line && line <= stage.endLine) ?? [];
-    const stage = matches.find(item => item.id === selectedStageId) ?? matches[0];
+    const stage = analysis && stageAtPosition(analysis.stages, line, column, selectedStageId);
+    paintOperand(stage);
     if (stage && stage.id !== selectedStageId) {
         selectedStageId = stage.id;
         drawGraph();
+    }
+}
+
+function textPoint(line, offset) {
+    const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+        if (offset <= node.length) return [node, offset];
+        offset -= node.length;
+    }
+    return [line, line.childNodes.length];
+}
+
+function paintOperand(stage, reveal = false) {
+    for (const line of operandLines) line.classList.remove('operand-highlight');
+    operandLines = [];
+    if (!stage?.column || !stage.operandEndLine || !stage.operandEndColumn) return;
+    const layer = $('code-layer');
+    let left = Infinity;
+    let right = -Infinity;
+    for (let number = stage.line; number <= stage.operandEndLine; number++) {
+        const line = layer.children[number - 1];
+        if (!line) continue;
+        const start = number === stage.line ? stage.column - 1 : 0;
+        const end = number === stage.operandEndLine ? stage.operandEndColumn - 1 : line.textContent.length;
+        if (end <= start) continue;
+        const range = document.createRange();
+        range.setStart(...textPoint(line, start));
+        range.setEnd(...textPoint(line, end));
+        const rect = range.getBoundingClientRect();
+        line.style.setProperty('--operand-left', `${rect.left - line.getBoundingClientRect().left}px`);
+        line.style.setProperty('--operand-width', `${rect.width}px`);
+        line.classList.add('operand-highlight');
+        operandLines.push(line);
+        left = Math.min(left, rect.left);
+        right = Math.max(right, rect.right);
+    }
+    if (!reveal || !operandLines.length) return;
+    const viewport = edit.getBoundingClientRect();
+    const visibleRight = viewport.left + edit.clientWidth - 9;
+    const visibleLeft = viewport.left + 8;
+    if (left < visibleLeft || right > visibleRight) {
+        edit.scrollLeft += Math.min(left - visibleLeft, right - visibleRight);
+        syncScroll();
     }
 }
 
@@ -254,9 +303,10 @@ function jumpToStage(stage, focus = true) {
     const line = Math.min(stage.line, codeStarts.length);
     const end = Math.min(stage.endLine ?? line, codeStarts.length);
     const start = codeStarts[line - 1];
-    const indentation = edit.value.slice(start, codeStarts[line] ?? edit.value.length).match(/^[ \t]*/)[0].length;
+    const sourceLine = edit.value.slice(start, codeStarts[line] ?? edit.value.length);
+    const column = stage.column ? Math.min(stage.column - 1, sourceLine.length) : sourceLine.match(/^[ \t]*/)[0].length;
     if (focus) edit.focus({ preventScroll: true });
-    edit.setSelectionRange(start + indentation, start + indentation);
+    edit.setSelectionRange(start + column, start + column);
     const y = (line - 1) * 19;
     if (y < edit.scrollTop || end * 19 + 12 > edit.scrollTop + edit.clientHeight) {
         edit.scrollTop = Math.max(0, y - 4 * 19);
@@ -264,15 +314,22 @@ function jumpToStage(stage, focus = true) {
     updatePosition(false);
     paintLines(line, end);
     syncScroll();
+    paintOperand(stage, true);
 }
 
 function drawGraph() {
     renderGraph($('graph-mount'), analysis, {
         selectedId: selectedStageId,
+        launch: group().launch,
         onSelect(stage) {
             selectedStageId = stage.id;
             drawGraph();
-            jumpToStage(stage, false);
+            if (!graphFocused) jumpToStage(stage, false);
+        },
+        onSource(stage) {
+            if (graphFocused) setGraphFocus(false);
+            jumpToStage(stage);
+            $('source-title').scrollIntoView({ block: 'nearest' });
         },
     });
 }
@@ -282,10 +339,21 @@ function updateAnalysis(prefer = false) {
     analysisTimer = null;
     analysis = analyzeCuda(source(), { launch: group().launch ?? undefined });
     const line = currentLine();
-    const nearCaret = analysis.stages.find(stage => stage.line <= line && stage.endLine >= line);
+    const column = edit.selectionStart - codeStarts[line - 1] + 1;
+    const nearCaret = stageAtPosition(analysis.stages, line, column, selectedStageId);
     selectedStageId = (prefer ? analysis.preferredStageId : nearCaret?.id ??
         analysis.stages.find(stage => stage.id === selectedStageId)?.id) ?? analysis.preferredStageId;
     drawGraph();
+}
+
+function setGraphFocus(focus) {
+    graphFocused = focus;
+    $('panes').classList.toggle('graph-focus', focus);
+    const toggle = $('graph-focus');
+    toggle.setAttribute('aria-pressed', focus);
+    toggle.innerHTML = icon(focus ? 'collapse' : 'expand') + `<span>${focus ? 'Split view' : 'Focus graph'}</span>`;
+    if (analysis) drawGraph();
+    if (!focus) syncScroll();
 }
 
 function renderEditorState() {
@@ -587,6 +655,13 @@ function loadState(fallback) {
         storedWorkspace = localStorage.getItem(storageKey);
         const saved = JSON.parse(storedWorkspace);
         if (saved?.groups?.[saved.activeGroup] && saved.revisions?.some(item => item.id === saved.activeByGroup?.[saved.activeGroup])) {
+            for (const [id, example] of Object.entries(fallback.groups)) {
+                const launch = saved.groups[id]?.launch;
+                if (launch && !launch.parameters && example.launch.parameters &&
+                    ['input', 'grid', 'block'].every(key => launch[key]?.join() === example.launch[key]?.join())) {
+                    launch.parameters = example.launch.parameters;
+                }
+            }
             return saved;
         }
     } catch {
@@ -650,6 +725,7 @@ $('export-workspace').addEventListener('click', () => {
     download(JSON.stringify(state, null, 2), 'kernelvis-workspace.json');
 });
 
+$('graph-focus').addEventListener('click', () => setGraphFocus(!graphFocused));
 $('source-tab').addEventListener('click', () => setTab('source'));
 $('diff-tab').addEventListener('click', () => setTab('diff'));
 $('save-snapshot').addEventListener('click', () => snapshotDialog());
